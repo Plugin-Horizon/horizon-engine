@@ -1,0 +1,2 @@
+horizon-client game::native_block_states::tests::block_state_and_biome_network_ids_are_the_registry_positions lib daily resources
+horizon-client game::native_block_states::tests::block_state_client_ids_translate_both_ways lib daily resources

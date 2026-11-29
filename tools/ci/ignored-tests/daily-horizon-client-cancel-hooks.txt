@@ -1,0 +1,6 @@
+horizon-client game::native_hooks::cancel_hooks_tests::tests::armor_equip_cancel_is_asked_and_refuses lib daily resources
+horizon-client game::native_hooks::cancel_hooks_tests::tests::living_heal_cause_cancel_is_asked_and_refuses lib daily resources
+horizon-client game::native_hooks::cancel_hooks_tests::tests::mob_effect_apply_cancel_is_asked_and_refuses lib daily resources
+horizon-client game::native_hooks::cancel_hooks_tests::tests::player_can_build_at_sums_the_protection_answers lib daily resources
+horizon-client game::native_hooks::cancel_hooks_tests::tests::player_teleport_end_gateway_detail_is_asked_and_refuses lib daily resources
+horizon-client game::native_hooks::cancel_hooks_tests::tests::portal_create_cancel_is_asked_and_refuses lib daily resources

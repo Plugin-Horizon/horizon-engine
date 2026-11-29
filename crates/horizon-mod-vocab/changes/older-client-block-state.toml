@@ -1,0 +1,2 @@
+ids = ["method:prelude::ConfigHost::older_client_block_state", "method:prelude::ConfigHost::older_client_block_state_count"]
+why = "Additive host methods older_client_block_state(protocol, client_state) -> Option<i32> and older_client_block_state_count(protocol) -> Option<u32>: the block state numbering of an older client the server's protocol adapter translates (what Axiom reads from ViaVersion on Paper). Available to native and WebAssembly mods."

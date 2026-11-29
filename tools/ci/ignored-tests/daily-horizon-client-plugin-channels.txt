@@ -1,0 +1,5 @@
+# Plugin channels for proxies and bridge plugins, and the permission provider's group write; the tests read the prepared 26.3 data.
+horizon-client game::native_plugin_channels_tests::a_channel_is_registered_once_and_vanilla_and_engine_namespaces_are_refused lib daily resources
+horizon-client game::native_plugin_channels_tests::a_group_write_is_answered_by_the_provider_alone lib daily resources
+horizon-client game::native_plugin_channels_tests::a_message_is_sent_on_a_registered_channel_only_and_a_joining_player_is_told_the_channels lib daily resources
+horizon-client game::native_plugin_channels_tests::a_message_on_a_registered_channel_is_heard_and_any_other_is_dropped lib daily resources

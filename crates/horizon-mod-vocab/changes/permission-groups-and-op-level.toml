@@ -1,0 +1,3 @@
+ids = ["method:prelude::PlayersServerHost::permission_groups", "method:prelude::PlayersServerHost::permission_set_groups", "method:prelude::PlayersServerHost::player_set_op_level", "hook:permission_groups_changed"]
+why = "Adds PlayersServerHost::permission_groups, permission_set_groups and player_set_op_level, the permission_groups_changed hook and the PermissionGroups type: a permission provider publishes the groups of its players for other mods to read, and a mod sets a player's operator level in the dedicated server's operator list."
+migrate = "Additive. None."
