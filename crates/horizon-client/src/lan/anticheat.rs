@@ -198,6 +198,10 @@ impl Hub {
 
     /// ServerboundClientTickEndPacket: one client tick spent.
     pub(super) fn anticheat_tick_end(&mut self, i: usize, events: &mut Vec<HostEvent>) {
+        // A bot is not checked: no record, no timer, no combat count.
+        if self.guests[i].bot {
+            return;
+        }
         let Some(ac) = self.anticheat.as_deref() else {
             return;
         };
@@ -254,6 +258,10 @@ impl Hub {
         target: i32,
         events: &mut Vec<HostEvent>,
     ) -> bool {
+        // A bot's attacks are not counted, so never dropped.
+        if self.guests[i].bot {
+            return false;
+        }
         let Some(ac) = self.anticheat.as_deref() else {
             return false;
         };
@@ -500,6 +508,10 @@ impl Hub {
         events: &mut Vec<HostEvent>,
         back: Option<[f64; 3]>,
     ) -> bool {
+        // Whatever check it was: a bot is never flagged, set back or kicked.
+        if self.guests[i].bot {
+            return false;
+        }
         let ticks = self.ticks;
         let Some(ac) = self.anticheat.as_deref_mut() else {
             return false;

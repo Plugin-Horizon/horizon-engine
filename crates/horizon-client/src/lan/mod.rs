@@ -82,6 +82,26 @@ use std::{
 /// IntegratedServer.MAX_PLAYERS.
 pub const MAX_PLAYERS: usize = 8;
 
+/// The UUIDs the fake-player mod announced as bots before their `Joined` (`native_set_player_fake`): the
+/// hub marks such a guest a bot from its first packet on.
+static EXPECTED_BOTS: std::sync::RwLock<std::collections::BTreeSet<u128>> =
+    std::sync::RwLock::new(std::collections::BTreeSet::new());
+/// Announces (or forgets) `uuid` as a the fake-player mod bot's connection.
+pub fn expect_bot(uuid: u128, bot: bool) {
+    let mut set = EXPECTED_BOTS.write().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if bot {
+        set.insert(uuid);
+    } else {
+        set.remove(&uuid);
+    }
+}
+/// Whether `uuid` was announced as a the fake-player mod bot ([`expect_bot`]).
+pub fn expected_bot(uuid: u128) -> bool {
+    EXPECTED_BOTS
+        .read()
+        .map(|s| !s.is_empty() && s.contains(&uuid))
+        .unwrap_or(false)
+}
 /// Messages from the connection threads to the game thread.
 pub enum NetEvent {
     /// Frozen receiver identity and credit, retained through its main root transaction.

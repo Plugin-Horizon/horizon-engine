@@ -7,6 +7,7 @@ impl Game<'_> {
         host: &LanHost,
         guest: &horizon_client::lan::guest::Guest,
     ) {
+        // A bot's records are never saved.
         if !guest.placed
             || guest.released
             || guest.bot
@@ -32,6 +33,7 @@ impl Game<'_> {
         host: &LanHost,
         guest: &horizon_client::lan::guest::Guest,
     ) {
+        // A bot's records are never saved.
         if !guest.placed
             || guest.released
             || guest.bot

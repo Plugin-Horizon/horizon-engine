@@ -167,6 +167,19 @@ pub struct Guest {
     /// Identity generation and journal binding travel with the actual player record.
     pub residency: crate::join_seq::residency::member::Member,
     pub kind: GuestKind,
+    /// A fake player (`native_set_player_fake`): a network guest whose client is in process.
+    /// It keeps only a small area loaded and ticking, is sent only the packets a bot answers,
+    /// and does not anchor natural mob spawning.
+    pub bot: bool,
+    /// A dormant bot sends no per-tick packets: its moves are written in
+    /// (`Hub::place_dormant_bots`) and the game gives it a light tick.
+    pub bot_dormant: bool,
+    /// The dormant bot's body as its own physics left it.
+    pub bot_body: u8,
+    /// The fall a dormant bot's latest written move added to its fall distance
+    /// at once (`Hub::place_dormant_bots`), so an attack handled before the move's tick sees it (a mace smash,
+    /// a critical hit). The tick that walks the moves takes it out again first and counts the moves itself.
+    pub bot_fall_ahead: f64,
     pub conn: u32,
     /// The client's address (IP bans, `list`).
     pub address: std::net::SocketAddr,
@@ -803,6 +816,10 @@ impl Guest {
         Self {
             residency: Default::default(),
             kind,
+            bot: false,
+            bot_dormant: false,
+            bot_body: 0,
+            bot_fall_ahead: 0.0,
             conn: j.conn,
             address: j.address,
             last_action_tick: 0,

@@ -1507,7 +1507,8 @@ impl<'a> Game<'a> {
                 .hub
                 .guests
                 .iter()
-                .filter(|g| g.is_fake())
+                // fake players (`native_set_player_fake`) neither.
+                .filter(|g| g.is_fake() || g.bot)
                 .map(|g| g.uuid)
                 .collect();
             if !fake.is_empty() {

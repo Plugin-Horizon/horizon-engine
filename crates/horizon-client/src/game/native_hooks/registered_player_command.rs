@@ -8,6 +8,8 @@ impl Game<'_> {
         raw: &str,
         ran: &mut bool,
     ) {
+        // The mods see the bots while they run a command.
+        let _scope = crate::game::native_server::ModsCommandScope::enter();
         self.fire_registered_player_command(player, permission, raw, ran);
     }
 }

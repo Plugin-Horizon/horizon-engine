@@ -1461,7 +1461,8 @@ impl Game<'_> {
     /// into the level (`/data`) and both its files (`playerdata::save_owner`),
     /// anyone else into their own file.
     pub(super) fn save_guest(&mut self, guest: &mut horizon_client::lan::guest::Guest) {
-        if !guest.participates_in_player_simulation() {
+        // A bot's record is never saved: it joins new each time.
+        if !guest.participates_in_player_simulation() || guest.bot {
             return;
         }
         // A proxy released this record to another server, which now owns saving it.
@@ -1631,7 +1632,9 @@ impl Game<'_> {
     /// live record, independently of the dirty entries sent to their client.
     pub(super) fn save_connected_guest_statistics(&self, host: &LanHost) {
         for guest in &host.hub.guests {
-            if !guest.placed || guest.released {
+            // A bot's statistics are never saved: the autosave synced
+            // one file per bot on the server thread (thousands of fsyncs, a 60 s tick under disk load).
+            if !guest.placed || guest.released || guest.bot {
                 continue;
             }
             let Some(uuid) = self.records_uuid(host, guest.uuid) else {
@@ -2274,7 +2277,11 @@ impl Game<'_> {
                         && let Some(g) = host.hub.guest(conn)
                     {
                         // PlayerList.placeNewPlayer, then the broadcast join message.
-                        super::dedicated::player_joined(g.uuid, &g.name);
+                        // A bot is not written to usercache.json (the file was
+                        // saved on the tick thread at every bot's join).
+                        if !g.bot {
+                            super::dedicated::player_joined(g.uuid, &g.name);
+                        }
                         super::dedicated::events::record(
                             "join",
                             &g.name,
@@ -2395,6 +2402,8 @@ impl Game<'_> {
                     }
                     if let Some(g) = self.lan.as_ref().and_then(|host| host.hub.guest(conn)) {
                         let (uuid, name) = (g.uuid, g.name.clone());
+                        // A bot's sneak reaches the mods that treat bots as players.
+                        let _bot = g.bot.then(mod_api::__private::bots::BotSubject::enter);
                         self.as_guest(conn, |game| {
                             game.native_player_toggle_sneak(uuid, &name, sneaking);
                         });
@@ -3028,6 +3037,9 @@ impl Game<'_> {
         let root = self.world_root.clone();
         let in_place = host.hub.config.dimension.clone();
         let levels = host.hub.config.levels;
+        // A bot joins as a brand-new player: no saved file is read for it
+        // (one saved dead would die again at once), and none is written when it leaves (`save_guest`).
+        let fresh_bot = host.hub.conn_is_bot(conn);
         let owner = host.owner.as_mut();
         let Some((known, uuid, name)) = host.hub.update_guest(conn, |g| {
             // PlayerList.loadPlayerData: the owner gets the world's player file,
@@ -3114,9 +3126,13 @@ impl Game<'_> {
         }) else {
             return;
         };
-        self.load_guest_records(conn);
-        // Collect the recipient's recipe types and filter their command tree.
-        self.prepare_recipe_join(conn);
+        // A bot has no advancements, statistics, recipe book or command
+        // tree to load, ask the mods about or send.
+        if !self.lan.as_ref().is_some_and(|h| h.hub.conn_is_bot(conn)) {
+            self.load_guest_records(conn);
+            // Collect the recipient's recipe types and filter their command tree.
+            self.prepare_recipe_join(conn);
+        }
         // A level that will not open, its generator gone with a mod, is one the
         // world no longer has: left in it, the player would fail the next tick.
         if elsewhere && let Err(e) = self.enter_level(level) {
@@ -3591,6 +3607,11 @@ impl Game<'_> {
             .hub
             .loading_chunks(|g| super::game_mode::loads_chunks(rule, g.spectator()))
             .map(|chunk| (chunk, radius))
+            // fake players load a small area each (`native_set_player_fake`).
+            .chain(
+                host.hub
+                    .bot_loading_areas(|g| super::game_mode::loads_chunks(rule, g.spectator())),
+            )
             .chain(
                 self.arrival_chunks(self.dim)
                     .into_iter()

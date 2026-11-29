@@ -384,7 +384,7 @@ impl LevelAccess for TestLevel {
     fn count_entities(&self, _area: Aabb, _query: crate::level::EntityQuery) -> usize {
         self.plate_entities
     }
-    fn allow_plate_signal(&self, _: BlockPos, _: BlockStateId, _: i32, _: i32) -> bool {
+    fn allow_plate_signal(&self, _: BlockPos, _: BlockStateId, _: i32, _: i32, _: &[u32]) -> bool {
         !self.refuse_plate
     }
     fn on_caught_fire(

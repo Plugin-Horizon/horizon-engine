@@ -117,7 +117,16 @@ impl Hub {
         hearing: Hearing,
         events: &mut Vec<HostEvent>,
     ) {
-        if hearing == Hearing::Heard && self.move_packets_listened && self.move_in_level(i) {
+        // A bot's moves are heard as a player's; the game fires the move
+        // hooks for it under `bots::BotSubject`, so only the mods that treat bots as players hear them
+        // (`Game::lan_player_move`). A dormant bot's moves are written in
+        // by the engine and are not heard.
+        // The raw move packets stay unheard for a bot (no Core mod reads them).
+        if hearing == Hearing::Heard
+            && self.move_packets_listened
+            && !self.guests[i].bot
+            && self.move_in_level(i)
+        {
             let packet = MovePacket {
                 to: m.to,
                 to_rotation: [m.yaw, m.pitch.clamp(-90.0, 90.0)],
@@ -222,7 +231,8 @@ impl Hub {
     }
 
     /// `handlePlayerPositionChange`'s commit: the report becomes the player's state.
-    fn commit_move(&mut self, i: usize, m: Accepted, events: &mut Vec<HostEvent>) {
+    // Visible to the engine, which commits a dormant bot's move the same way.
+    pub(super) fn commit_move(&mut self, i: usize, m: Accepted, events: &mut Vec<HostEvent>) {
         let Accepted {
             to,
             yaw,

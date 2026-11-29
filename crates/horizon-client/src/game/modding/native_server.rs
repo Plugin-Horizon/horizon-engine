@@ -822,7 +822,9 @@ impl Game<'_> {
     pub(super) fn player_is_fake(&self, player: PlayerRef) -> Option<bool> {
         match self.player_handle_read(player)? {
             PlayerRead::Acting { .. } => Some(self.lan_acting_fake),
-            PlayerRead::Guest(guest) => Some(guest.is_fake()),
+            // A fake player (`native_set_player_fake`) is a fake player to the mods too, as in the
+            // old engine: no client to show anything to.
+            PlayerRead::Guest(guest) => Some(guest.is_fake() || guest.bot),
         }
     }
 
@@ -1233,6 +1235,8 @@ impl Game<'_> {
         };
         // Construct from the online records, not the live-body resolver: outer
         // players remain connected while their bodies are displaced by a turn.
+        // Other mods' player lists leave the bots out.
+        let bots = self.mods_see_bots();
         host.hub
             .online_players()
             .filter(|g| bots || !g.bot)
@@ -1243,6 +1247,18 @@ impl Game<'_> {
                 )
             })
             .collect()
+    }
+
+    /// Whether the caller sees fake players in the player lists: the engine itself, the bot
+    /// module and the mods `bots-visible-to` names (the owner's Core mods,
+    /// `mod_api::__private::bots::mod_treats_bots_as_players`) do; another mod's per-player work
+    /// (tab list texts, scoreboards, region checks) is for players with a client.
+    pub(super) fn mods_see_bots(&self) -> bool {
+        // A command a mod runs for someone ("kit give <kit> all") reaches the
+        // bots as well: while the engine hands a command to the mods, every mod sees them.
+        MODS_COMMAND_DEPTH.with(|d| d.get() > 0)
+            || mod_api::content::crash::current_native_mod()
+                .is_none_or(mod_api::__private::bots::mod_treats_bots_as_players)
     }
 
     /// Find a connected player by their account name, case-insensitively.
@@ -7076,5 +7092,35 @@ mod network_settings_tests {
         config.online = Some(std::sync::Arc::new(OnlineMode::generate(false).unwrap()));
         assert!(online_mode_of(&config));
         assert_eq!(proxy_forwarding_of(&config), "none");
+    }
+
+    #[test]
+    fn a_refused_gated_command_answers_with_the_typed_line_as_vanilla_does() {
+        let error = unknown_command_at(Some("ccmd on"));
+        assert_eq!(error.key, "command.unknown.command");
+        assert_eq!(error.context().as_deref(), Some("ccmd on<--[HERE]"));
+        assert_eq!(unknown_command_at(None).context(), None);
+    }
+}
+
+// How deep the engine is in handing a command to the mods (`player_command`,
+// `run_mod_command`, a registered mod command's handler) on this thread; `mods_see_bots` answers true inside.
+thread_local! {
+    static MODS_COMMAND_DEPTH: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// Held while the engine hands a command to the mods.
+pub(in crate::game) struct ModsCommandScope(());
+
+impl ModsCommandScope {
+    pub(in crate::game) fn enter() -> Self {
+        MODS_COMMAND_DEPTH.with(|d| d.set(d.get() + 1));
+        ModsCommandScope(())
+    }
+}
+
+impl Drop for ModsCommandScope {
+    fn drop(&mut self) {
+        MODS_COMMAND_DEPTH.with(|d| d.set(d.get().saturating_sub(1)));
     }
 }

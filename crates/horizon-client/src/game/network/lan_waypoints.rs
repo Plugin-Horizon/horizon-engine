@@ -63,6 +63,8 @@ impl Game<'_> {
             .iter()
             .map(|c| waypoint_attributes(host.hub.guests.motion_mut(*c)))
             .collect();
+        // Fake players transmit no waypoint.
+        let bot_waypoints = false;
         for (g, [transmit, receive]) in host
             .hub
             .guests
@@ -85,13 +87,24 @@ impl Game<'_> {
                     conn: Some(g.conn),
                     position: g.position,
                     spectator: g.spectator(),
-                    transmit_range: transmit_range(
-                        crouching,
-                        g.effects.get("invisibility").is_some(),
-                        g.armor[0].as_ref(),
-                        transmit,
-                    ),
-                    receive_range: receive.map_or(PLAYER_RANGE, |v| v.max(0.0)),
+                    transmit_range: if g.bot && !bot_waypoints {
+                        0.0
+                    } else {
+                        transmit_range(
+                            crouching,
+                            g.effects.get("invisibility").is_some(),
+                            g.armor[0].as_ref(),
+                            transmit,
+                        )
+                    },
+                    // A fake player has no locator bar to draw: it receives no waypoints, so the
+                    // manager tracks nobody for it (it was every player x every bot). Real players
+                    // still see the bots (transmit range).
+                    receive_range: if g.bot {
+                        0.0
+                    } else {
+                        receive.map_or(PLAYER_RANGE, |v| v.max(0.0))
+                    },
                     ranges_known: transmit.is_some() && receive.is_some(),
                     first_tick: g.ticks == 0,
                     view_distance: g.view_distance,

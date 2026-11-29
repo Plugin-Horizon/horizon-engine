@@ -10,11 +10,39 @@ impl Game<'_> {
     /// `ServerLevel.players`: the online players of an open server level, each once.
     pub(super) fn level_online_players(&self, level: LevelRef) -> Option<Vec<PlayerRef>> {
         self.native_level_world(level)?;
-        Some(
-            self.level_player_uuids(level.dimension_id())
-                .filter_map(|uuid| self.player(uuid))
-                .collect(),
-        )
+        let epoch = self.native_lifecycle.epoch()?;
+        // Other mods' player lists leave the bots out.
+        let bots = self.mods_see_bots();
+        let is_bot = |uuid: u128| {
+            self.lan.as_ref().is_some_and(|h| {
+                h.hub
+                    .guests
+                    .uuid_index(uuid)
+                    .is_some_and(|i| h.hub.guests[i].bot)
+            })
+        };
+        let mut players: Vec<PlayerRef> = self
+            .level_player_uuids(level.dimension_id())
+            .filter(|&uuid| bots || !is_bot(uuid))
+            .filter_map(|uuid| self.player(uuid))
+            .collect();
+        // `ServerLevel.players()` holds a mod's fake players too (Host::fake_player): a bot mod reads
+        // its own bots from this list, and without them a mod's fake players never thought or moved.
+        players.extend(
+            self.lan
+                .iter()
+                .flat_map(|h| h.hub.guests.iter())
+                .filter(|g| g.is_world_fake() && g.dimension == level.dimension_id())
+                .filter(|g| !players.iter().any(|p| p.uuid() == g.uuid))
+                .filter_map(|g| {
+                    Some(mod_api::__private::game::player_ref(
+                        mod_api::EntityRef::new(epoch, u32::try_from(g.entity_id).ok()?),
+                        g.uuid,
+                    ))
+                })
+                .collect::<Vec<_>>(),
+        );
+        Some(players)
     }
 
     /// `ChunkMap.getPlayers(pos, false)`: the players the chunk was sent to and is

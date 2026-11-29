@@ -6016,6 +6016,7 @@ impl Game<'_> {
                 let mut to = p.previous;
                 let mut damage = Some(5.0);
                 let mut cancel = false;
+                let mut pearl_relative = 0;
                 // EntityTeleportEvent.EnderPearl: a server player's pearl.
                 if p.owner == Some(Who::Player)
                     && let Some(from) = self.player.as_ref().map(|pl| pl.position)
@@ -6030,6 +6031,7 @@ impl Game<'_> {
                     let changed = self.dim != dimension
                         || self.player.as_ref().is_none_or(|pl| pl.position != from)
                         || self.native_acting_player().map(|player| player.entity()) != Some(owner);
+                    cancel |= changed;
                     // A target that is not a number keeps the pearl's.
                     if target.iter().all(|v| v.is_finite()) {
                         to = Vec3::new(target[0], target[1], target[2]);

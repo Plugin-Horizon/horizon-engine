@@ -451,6 +451,8 @@ pub(crate) fn receives_cancelled(hook: generated::HookId) -> bool {
 pub(crate) fn listening(
     hook_id: generated::HookId,
 ) -> impl Iterator<Item = (bool, &'static ModEntry)> {
+    // A bot's hook reaches only the mods that treat bots as players.
+    let bot = crate::__private::bots::subject_is_bot();
     installed().into_iter().flat_map(move |installed| {
         installed
             .subscribers

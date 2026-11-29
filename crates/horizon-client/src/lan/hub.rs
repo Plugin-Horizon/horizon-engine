@@ -42,6 +42,7 @@ mod activity;
 /// GameEvent types (ClientboundGameEventPacket).
 pub mod advancements;
 mod block_changes;
+// Dormant bots' moves, written in without packets.
 pub mod chat;
 pub mod chat_filter;
 mod disguise;
@@ -1227,6 +1228,39 @@ impl Hub {
             // A mod's view centre loads as the player's chunk does; the player's own stays loaded.
             .flat_map(|g| std::iter::once(g.chunk()).chain(g.view_center))
     }
+    /// The areas fake players keep loaded: the chunk under each and its radius, the bot's own
+    /// view distance plus one (what it tracks), under the server's.
+    pub fn bot_loading_areas(
+        &self,
+        loads: impl Fn(&Guest) -> bool,
+    ) -> impl Iterator<Item = ((i32, i32), i32)> {
+        let server = self.config.view_distance + 1;
+        self.guests
+            .simulation_iter()
+            .filter(move |g| self.watches(g) && loads(g) && g.bot)
+            .map(move |g| (g.chunk(), (g.view_distance + 1).min(server)))
+    }
+    /// Whether connection `conn` is a the fake-player mod bot's.
+    pub fn conn_is_bot(&self, conn: u32) -> bool {
+        self.guests
+            .connection_index(conn)
+            .is_some_and(|i| self.guests[i].bot)
+    }
+    /// Marks the player `uuid` as a the fake-player mod bot or not (`native_set_player_fake`). False for no
+    /// such network player.
+    pub fn set_guest_bot(&mut self, uuid: u128, bot: bool) -> bool {
+        let Some(i) = self.guests.uuid_index(uuid) else {
+            return false;
+        };
+        if !self.guests[i].participates_online() {
+            return false;
+        }
+        self.guests.update(i, |g| {
+            g.bot = bot;
+            g.sender.set_bot(bot);
+        });
+        true
+    }
     /// `PlayerList.broadcastAll(packet, dimension)`: the players in the level in place.
     pub fn broadcast_level(&self, packet: &C) {
         let mut body = None;
@@ -1777,6 +1811,12 @@ impl Hub {
         let entity_id = *ctx.next_entity as i32;
         let conn = j.conn;
         let mut guest = Guest::new(j, entity_id, ctx.spawn, self.config.view_distance);
+        // A fake player is marked from its first packet on (`native_set_player_fake`), so its
+        // join sends and loads nothing a client-less player cannot read.
+        if super::expected_bot(guest.uuid) {
+            guest.bot = true;
+            guest.sender.set_bot(true);
+        }
         self.bind_raw_player(&guest, entity_id);
         guest.last_action_tick = self.ticks;
         guest.game_mode = self.config.default_game_mode;
@@ -1902,6 +1942,9 @@ impl Hub {
         // and a hidden newcomer out of theirs.
         let permission = self.guests[i].permission;
         let mut hidden = Vec::new();
+        // A bot reads no tab list: none is built for it (each join built the
+        // whole list, players x joins).
+        let newcomer_bot = self.guests[i].bot;
         for o in self
             .guests
             .iter()
@@ -4031,6 +4074,8 @@ impl Hub {
         // The viewers include the held players: they are shown the entities around them, but are
         // not among the entities shown; then the clients viewing the level (`viewed_levels`).
         let mut views = self.view_outs();
+        // A fake player (`native_set_player_fake`) has no client to show entities to: it is
+        // tracked by the others but tracks none itself (players x bots of packets dropped unsent).
         let here = |g: &Guest| {
             g.participates_online() && (g.placed || g.held) && g.dimension == *dimension && !g.bot
         };
@@ -4157,7 +4202,8 @@ impl Hub {
             }));
             // ServerPlayer.tick's CriteriaTriggers.TICK, then flushDirty. A
             // player who has been here has had the tick's criteria already.
-            if !g.advancements_loaded {
+            // A bot's criteria are never evaluated.
+            if !g.advancements_loaded && !g.bot {
                 let now = std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
                     .map_or(0, |d| d.as_millis() as i64);
@@ -4393,7 +4439,8 @@ impl Hub {
             // PlayerAdvancements.reload: isFirstPacket again, the progress
             // read against the new tree; a player whose advancements were
             // never loaded does that on their first tick.
-            if !self.guests[i].advancements_loaded {
+            // A bot's progress is not reloaded or granted.
+            if !self.guests[i].advancements_loaded || self.guests[i].bot {
                 continue;
             }
             self.guests.update(i, |g| g.advancements_visible.clear());
@@ -4566,6 +4613,10 @@ impl Hub {
         }
     }
     fn flush_advancements(&mut self, i: usize, show: bool) {
+        // A bot is sent no advancements or recipes.
+        if self.guests[i].bot {
+            return;
+        }
         let sync = self.sync.clone();
         self.guests.update(i, |g| {
             let mut unlocked = std::mem::take(&mut g.recipes_unlocked);
@@ -4963,7 +5014,11 @@ impl Hub {
                         g.input = p.flags;
                         if g.client_loaded() {
                             // The events only tell the mods: nothing is queued with none loaded.
-                            let listening = self.mods_loaded;
+                            // A bot's key state is not told to the mods; its
+                            // sneak toggles are, to the mods that treat bots as players (`Game` fires
+                            // `player_toggle_sneak` under `bots::BotSubject`).
+                            let listening = self.mods_loaded && !g.bot;
+                            let sneak_heard = self.mods_loaded;
                             if listening {
                                 events.push(HostEvent::Input {
                                     conn,

@@ -93,6 +93,13 @@ impl Game<'_> {
         self.guest_glide_tick(conn, fell);
         let Some((moves, from_ground)) = self.lan.as_mut().and_then(|host| {
             host.hub.update_guest(conn, |g| {
+                // A dormant bot's move counted ahead comes out before the walk.
+                if g.bot_fall_ahead > 0.0 {
+                    let ahead = std::mem::take(&mut g.bot_fall_ahead);
+                    if let Some(m) = g.motion.as_mut() {
+                        m.fall_distance = (m.fall_distance - ahead).max(0.0);
+                    }
+                }
                 let moves = std::mem::take(&mut g.moves);
                 let from_ground = if moves.is_empty() {
                     g.on_ground

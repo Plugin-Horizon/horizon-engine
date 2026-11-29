@@ -128,6 +128,9 @@ impl Hub {
     /// (`PlayerList.broadcast`, which leaves out a player exactly at `range`).
     pub fn broadcast_near(&self, at: [f64; 3], range: f64, packet: &C, except: Option<u32>) {
         let body = packet.encode();
+        // A bot reads none of what is broadcast near (swings, sounds, hurts):
+        // it is skipped before its copy is made (a crowd of bots made bots x swings copies a tick).
+        let bots_want = super::conn::bot_wants_id(packet.id());
         for g in self
             .guests
             .iter()

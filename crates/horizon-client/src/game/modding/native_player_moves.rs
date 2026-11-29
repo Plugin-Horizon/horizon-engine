@@ -37,6 +37,12 @@ impl Game<'_> {
             .as_ref()
             .and_then(|host| host.hub.pending_move_dimensions(conn));
         let mut cancel = false;
+        // A bot's move reaches only the mods that treat bots as players.
+        let _bot = self
+            .lan
+            .as_ref()
+            .is_some_and(|host| host.hub.conn_is_bot(conn))
+            .then(mod_api::__private::bots::BotSubject::enter);
         self.as_guest(conn, |game| {
             if let Some((from_dimension, to_dimension)) = &dimensions
                 && mod_api::__private::listened(mod_api::HookId::PlayerMoveDetail)

@@ -17,6 +17,11 @@ impl Game<'_> {
         if !host.hub.recording() {
             return;
         }
+        // A bot has no client whose ticks could be replayed: its moves
+        // come from the bot core's own physics.
+        if host.hub.conn_is_bot(conn) {
+            return;
+        }
         let tolerance = host
             .hub
             .anticheat

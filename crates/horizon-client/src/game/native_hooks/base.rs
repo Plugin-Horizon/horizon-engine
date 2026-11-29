@@ -1610,6 +1610,8 @@ impl Game<'_> {
         command: &CommandInvocation,
         ran: &mut bool,
     ) {
+        // The mods see the bots while they run a command.
+        let _scope = crate::game::native_server::ModsCommandScope::enter();
         self.fire_run_mod_command(source, command, ran);
     }
     /// A player takes an item from an armor stand or puts one on it
@@ -1801,6 +1803,8 @@ impl Game<'_> {
         canceled: &mut bool,
         replies: &mut Vec<Text>,
     ) {
+        // The mods see the bots while they run a command.
+        let _scope = crate::game::native_server::ModsCommandScope::enter();
         self.fire_player_command(player, name, command, canceled, replies);
     }
     /// A server player's or mob's ender pearl is about to teleport its `owner`
@@ -1900,6 +1904,12 @@ impl Game<'_> {
         cancel: &mut bool,
         reason: &mut Option<Text>,
     ) {
+        // fake players: the mods' login checks are skipped, as the old
+        // engine's mods skipped fake players (`native_set_player_fake`). The Core mods too: their login
+        // gates (stage link, deathban) would refuse every bot, which has no account to link.
+        if horizon_client::lan::expected_bot(player) {
+            return;
+        }
         self.fire_player_login(player, name, cancel, reason);
     }
     /// The command tree a server sends a player (NeoForge's and Paper's
@@ -4020,6 +4030,14 @@ impl Game<'_> {
     /// `host.players().server_players()`, so `PlayerRef::send_payload` can reach them.
     /// Once a join, with no player's state swapped in. Server-side.
     pub(in crate::game) fn native_player_logged_in(&mut self, player: u128, name: &str) {
+        // A fake player's join is heard by the fake-player mod from the engine, and
+        // by the mods that treat bots as players (the Core mods); the others' join work (tab, sync,
+        // permissions) is skipped for fake players, as in the old engine.
+        if horizon_client::lan::expected_bot(player) {
+            let _bot = mod_api::__private::bots::BotSubject::enter();
+            self.fire_player_logged_in(player, name);
+            return;
+        }
         self.fire_player_logged_in(player, name);
     }
     /// `player` (`name`) left the game (NeoForge's `PlayerLoggedOutEvent`), by
@@ -4031,6 +4049,12 @@ impl Game<'_> {
     /// before it saves, with them still listed and able to get a last message.
     /// Server-side.
     pub(in crate::game) fn native_player_logged_out(&mut self, player: u128, name: &str) {
+        // A bot's leave reaches the mods that heard its join.
+        if horizon_client::lan::expected_bot(player) {
+            let _bot = mod_api::__private::bots::BotSubject::enter();
+            self.fire_player_logged_out(player, name);
+            return;
+        }
         self.fire_player_logged_out(player, name);
     }
     /// `PlayerRespawnPositionEvent`: where `player` respawns, once the server found it. The

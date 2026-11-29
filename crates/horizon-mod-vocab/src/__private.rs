@@ -201,6 +201,83 @@ pub fn loaded_mods() -> LoadedMods {
     LoadedMods::new()
 }
 
+/// Which mods treat fake players as players.
+///
+/// A bot is a player with no client. Most mods' per-player work (tab lists, scoreboards, region
+/// checks, sync) is for players with a client, so they never see the bots. The mods named by the
+/// bot's `[horizon] bots-visible-to` (default `["core*"]`) and the bot module itself do: for them a
+/// bot is in the player lists, and the hooks the engine otherwise skips for a bot (login, join,
+/// leave, move, input) are fired for it while [`bots::BotSubject`] is held.
+pub mod bots {
+    use std::cell::Cell;
+    use std::sync::RwLock;
+
+    /// The bot module's `[mod] id`: it always sees its bots, and hears their joins from the engine
+    /// directly, so the hooks fired for a bot skip it.
+    pub const BOT_MODULE: &str = "fakeplayers";
+
+    /// `bots-visible-to`; `None` until the bot's config set it, which reads as [`DEFAULT`].
+    static VISIBLE_TO: RwLock<Option<Vec<String>>> = RwLock::new(None);
+    /// The default of `bots-visible-to`: the owner's own mods.
+    pub const DEFAULT: &[&str] = &["core*"];
+
+    thread_local! {
+        static SUBJECT: Cell<u32> = const { Cell::new(0) };
+    }
+
+    /// Sets `bots-visible-to`: mod ids, each exact or ending in `*` for a prefix (`"*"` = all).
+    pub fn set_visible_to(patterns: &[String]) {
+        *VISIBLE_TO.write().unwrap_or_else(std::sync::PoisonError::into_inner) =
+            Some(patterns.to_vec());
+    }
+
+    fn matches(pattern: &str, id: &str) -> bool {
+        match pattern.strip_suffix('*') {
+            Some(prefix) => id.starts_with(prefix),
+            None => pattern == id,
+        }
+    }
+
+    /// THE rule: whether mod `id` sees and hears the bots as players.
+    pub fn mod_treats_bots_as_players(id: &str) -> bool {
+        if id == BOT_MODULE {
+            return true;
+        }
+        match &*VISIBLE_TO.read().unwrap_or_else(std::sync::PoisonError::into_inner) {
+            Some(list) => list.iter().any(|p| matches(p, id)),
+            None => DEFAULT.iter().any(|p| matches(p, id)),
+        }
+    }
+
+    /// Held while the engine fires a hook whose subject is a bot: only the mods that treat bots as
+    /// players (and not the bot module, see [`BOT_MODULE`]) are called.
+    pub struct BotSubject(());
+    impl BotSubject {
+        /// Marks this thread as firing a bot's hook until the guard drops.
+        pub fn enter() -> Self {
+            SUBJECT.with(|s| s.set(s.get() + 1));
+            BotSubject(())
+        }
+    }
+    impl Drop for BotSubject {
+        fn drop(&mut self) {
+            SUBJECT.with(|s| s.set(s.get().saturating_sub(1)));
+        }
+    }
+
+    /// Whether a bot's hook is being fired on this thread.
+    #[inline]
+    pub fn subject_is_bot() -> bool {
+        SUBJECT.with(|s| s.get() > 0)
+    }
+
+    /// Whether mod `id` is called for the hook being fired: always, except for a bot's hook.
+    #[inline]
+    pub fn hears(id: &str) -> bool {
+        !subject_is_bot() || (id != BOT_MODULE && mod_treats_bots_as_players(id))
+    }
+}
+
 /// The data-pack and resource reloads the game runs.
 pub mod reload {
     include!(concat!(

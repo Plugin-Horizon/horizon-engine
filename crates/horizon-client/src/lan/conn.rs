@@ -344,6 +344,12 @@ pub struct PlayerSender {
     /// The host and port the client typed in its handshake ([`typed_address`]), None for a
     /// connection that sent none.
     pub connect: Option<(Arc<str>, u16)>,
+    /// The protocol version the client's handshake stated (`ClientIntentionPacket.protocolVersion`),
+    /// 0 for a connection that sent none (a test's channel, a connectionless actor).
+    pub protocol: i32,
+    /// A fake player's connection (`native_set_player_fake`): only the packets a bot's client
+    /// still answers are delivered ([`bot_wants_id`]); everything else is dropped unsent.
+    bot: Arc<AtomicBool>,
 }
 #[derive(Clone)]
 enum To {
@@ -466,6 +472,20 @@ impl PlayerSender {
             bot: Arc::default(),
         };
         (sender, move || inspect.queued_contents())
+    }
+    /// Marks this sender as a the fake-player mod bot's (`native_set_player_fake`) or not.
+    pub fn set_bot(&self, bot: bool) {
+        self.bot.store(bot, Ordering::Relaxed);
+    }
+    /// Whether this sender is a the fake-player mod bot's.
+    pub fn is_bot(&self) -> bool {
+        self.bot.load(Ordering::Relaxed)
+    }
+    fn drops_for_bot(&self, body: &Body) -> bool {
+        self.is_bot()
+            && horizon_protocol::buf::Reader::new(body.bytes())
+                .varint()
+                .map_or(false, |id| !bot_wants_id(id))
     }
     /// A connectionless actor has no writer, queue or packet delivery.
     pub fn disabled() -> Self {
